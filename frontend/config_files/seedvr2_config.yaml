@@ -1,0 +1,29 @@
+SeedVR2-VideoUpscaler:
+    model_type: VideoUpscaler
+    model_dl:
+        repo_id: seedvr2-models
+        basic_dir: models/video_upscaler
+        files:
+            seedvr2_ema_7b-Q3_K_M.gguf: seedvr2_ema_7b-Q3_K_M.gguf
+
+    # 支持的输出分辨率
+    resolution_list: [480, 720, 1080, 1440, 2160]
+
+    # 视频格式支持
+    supported_formats: [mp4, avi, mov, mkv]
+
+    # 批处理大小选项
+    batch_size_options: [1, 2, 3, 4, 5, 8, 10]
+
+    # 帧率选项
+    frame_rate_options: [24, 25, 30, 50, 60]
+
+Stable-Diffusion-1.5:
+    model_type: T2I
+    model_dl:
+        repo_id: runwayml/stable-diffusion-v1-5
+        basic_dir: models/checkpoints
+        files:
+            v1-5-pruned-emaonly.safetensors: v1-5-pruned-emaonly.safetensors
+
+    resolution_list: [512*512, 768*768, 1024*1024, 512*768, 768*512, 640*640]

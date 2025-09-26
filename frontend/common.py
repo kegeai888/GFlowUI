@@ -10,91 +10,122 @@ self_dir = os.path.abspath(os.path.dirname(__file__))
 workflow_dir = os.path.join(self_dir, 'workflow_files')
 config_dir = os.path.join(self_dir, 'config_files')
 
-model_config = functions.load_config(os.path.join(config_dir, 'wan_config.yaml'))
-model_names = list(model_config.keys())
-model_name_a = model_names[0]
-resolution_list = model_config[model_name_a].get('resolution_list')
+# 加载SeedVR2配置
+seedvr2_config = functions.load_config(os.path.join(config_dir, 'seedvr2_config.yaml'))
 
-# 例子配置，顺便把标题放一起
-ex_config = functions.load_config(os.path.join(config_dir, 'wan_ex.yaml'))
-main_name = ex_config.get('main_name')
-main_description = ex_config.get('main_description')
-examples_dict = ex_config.get('examples_dict')
-example_list = list(examples_dict.values())
-examples_norm = [t for t in example_list]
+# SeedVR2配置
+seedvr2_ex_config = functions.load_config(os.path.join(config_dir, 'seedvr2_ex.yaml'))
+
+# 获取GPU信息
+gpu_info = functions.get_gpu_info()
 
 div_line = "-" * 50
 
-def edit_workflow(model, prompt_input, neg_prompt_input, scale, steps, cfg, length, batch_size, seed):
-    workflow_file = f'{model}.json'
-    workflow_path = os.path.join(workflow_dir, workflow_file) # 工作流文件路径
+def edit_seedvr2_workflow(video_file, new_resolution, batch_size, frame_rate, seed):
+    # 使用SeedVR2_VideoUpscaler_api.json工作流
+    workflow_file = 'SeedVR2_VideoUpscaler_api.json'
+    workflow_path = os.path.join(workflow_dir, workflow_file)
     with open(workflow_path, "r") as f:
         workflow = json.load(f)
 
-    # 拆分成宽和高
-    width_str, height_str = scale.split("*")
-    width = int(width_str)
-    height = int(height_str)
-    
-    # 修改内容
-    workflow["6"]["inputs"]["text"] = prompt_input
-    workflow["7"]["inputs"]["text"] = neg_prompt_input
-    
-    workflow["3"]["inputs"]["steps"] = steps
-    workflow["3"]["inputs"]["seed"] = seed
-    workflow["3"]["inputs"]["cfg"] = cfg
+    # 修改SeedVR2工作流参数
+    workflow["1"]["inputs"]["video"] = video_file  # 输入视频文件
 
-    workflow["40"]["inputs"]["width"] = width
-    workflow["40"]["inputs"]["height"] = height
-    workflow["40"]["inputs"]["length"] = length
-    workflow["40"]["inputs"]["batch_size"] = batch_size
+    # 确保种子值在有效范围内 (0 - 4294967295)
+    valid_seed = seed % 4294967295 if seed > 4294967295 else seed
+    workflow["4"]["inputs"]["seed"] = int(valid_seed)  # 随机种子
+
+    workflow["4"]["inputs"]["new_resolution"] = int(new_resolution)  # 目标分辨率
+    workflow["4"]["inputs"]["batch_size"] = int(batch_size)  # 批处理大小
+    workflow["3"]["inputs"]["frame_rate"] = int(frame_rate)  # 输出帧率
 
     return workflow
 
-def model_switch(model_name=None):
-    info_t = f"已选择模型 {model_name}"
-    gr.Info(info_t, duration=3)
-    
-    resolution_list = model_config[model_name].get('resolution_list')
-    return gr.update(choices=resolution_list, value=resolution_list[0])
+def edit_seedvr2_image_workflow(image_file, new_resolution, batch_size, seed):
+    # 使用SeedVR2_ImageUpscaler_api.json工作流
+    workflow_file = 'SeedVR2_ImageUpscaler_api.json'
+    workflow_path = os.path.join(workflow_dir, workflow_file)
+    with open(workflow_path, "r") as f:
+        workflow = json.load(f)
 
-def seed_update(seed, seed_fixed):
-    if seed_fixed == "🎲":
-        seed = random.randint(1, 999999999999999)
-    return gr.update(value=seed)
+    # 修改SeedVR2图片放大工作流参数
+    workflow["2"]["inputs"]["image"] = image_file  # 输入图片文件
 
-def video_generate(_url_input, _app_path_input, model, prompt_input, neg_prompt_input, scale, steps, cfg, length, batch_size, seed, queue_size):
+    # 确保种子值在有效范围内 (0 - 4294967295)
+    valid_seed = seed % 4294967295 if seed > 4294967295 else seed
+    workflow["1"]["inputs"]["seed"] = int(valid_seed)  # 随机种子
+
+    workflow["1"]["inputs"]["new_resolution"] = int(new_resolution)  # 目标分辨率
+    workflow["1"]["inputs"]["batch_size"] = int(batch_size)  # 批处理大小
+
+    return workflow
+
+
+def video_upscale_generate(_url_input, _app_path_input, video_file, new_resolution, batch_size, frame_rate, seed):
     from frontend import to_api
-    importlib.reload(to_api) # 实时更改生效，以后就不需要了
+    importlib.reload(to_api)
 
-    target_path = None
-    model_dl_dict = model_config[model].get('model_dl')
-    model_dl.check_models(_app_path_input, model_dl_dict) # 检测模型
-    gr.Info("任务已提交，可以到后台查看任务进度", duration=3)
-    for i in range(queue_size):
-        print(f"列队任务：{i+1}/{queue_size}")
-        if i > 0:
-            seed = random.randint(1, 999999999999999)
-        # print("现在的种子：", seed)
-        workflow = edit_workflow(model, prompt_input, neg_prompt_input, scale, steps, cfg, length, batch_size, seed)
-        
+    if not video_file:
+        gr.Warning("请先上传视频文件")
+        return None
+
+    # 处理视频文件路径 - 使用绝对路径
+    if hasattr(video_file, 'name'):
+        # Gradio文件对象
+        video_filename = os.path.basename(video_file.name)
+        video_path = video_file.name
+    else:
+        # 字符串路径
+        video_filename = os.path.basename(str(video_file))
+        video_path = str(video_file)
+
+    # 确保种子值在有效范围内
+    if seed > 4294967295:
+        seed = seed % 4294967295
+
+    gr.Info("视频处理任务已提交，请耐心等待...", duration=5)
+    print(f"开始处理视频: {video_filename}")
+    print(f"视频路径: {video_path}")
+    print(f"目标分辨率: {new_resolution}p")
+    print(f"批处理大小: {batch_size}")
+    print(f"帧率: {frame_rate}")
+    print(f"种子: {seed}")
+
+    try:
+        # 使用绝对路径作为工作流中的视频参数
+        workflow = edit_seedvr2_workflow(video_path, new_resolution, batch_size, frame_rate, seed)
+
+        # 打印工作流以便调试
+        print("工作流内容:")
+        print(json.dumps(workflow, indent=2, ensure_ascii=False))
+
         output_file_path_list = to_api.implement(workflow, _url_input, _app_path_input)
-    
-        video_path = output_file_path_list
-        if isinstance(output_file_path_list, list):
-            video_path = output_file_path_list[0]
-        # 要复制到工作目录才行
-        output_dir = os.path.join(os.getcwd(), "outputs")
-        os.makedirs(output_dir, exist_ok=True)
-        
-        filename = os.path.basename(video_path)
-        target_path = os.path.join(output_dir, filename)
-        shutil.copy(video_path, target_path)
-        print("生成文件已保存到：", target_path)
-        print(div_line)
-    
-    return target_path
-    # 循环结束才返回路径，路径一直被覆盖的，所以是在循环结束，才会显示最后的视频
+
+        if output_file_path_list:
+            video_result_path = output_file_path_list[0] if isinstance(output_file_path_list, list) else output_file_path_list
+
+            # 复制到工作目录
+            output_dir = os.path.join(os.getcwd(), "outputs")
+            os.makedirs(output_dir, exist_ok=True)
+
+            filename = os.path.basename(video_result_path)
+            target_path = os.path.join(output_dir, filename)
+            shutil.copy(video_result_path, target_path)
+            print("处理完成的视频已保存到：", target_path)
+            print(div_line)
+
+            return target_path
+        else:
+            gr.Error("视频处理失败，请检查输入文件")
+            return None
+
+    except Exception as e:
+        print(f"视频处理出错: {e}")
+        print(f"错误类型: {type(e).__name__}")
+        import traceback
+        traceback.print_exc()
+        gr.Error(f"处理失败: {e}")
+        return None
 
 js_func = """
 function refresh() {
@@ -121,53 +152,307 @@ def gradio_ui(app_url, back_app_path):
     with gr.Blocks(theme="soft", js=js_func, css=generate_btn_css) as demo:
         gr.HTML(f"""
         <div style="display: flex; align-items: center; justify-content: flex-start; gap: 12px; margin-bottom: 1.5em;">
-          <img src="https://codewithgpu-image-1310972338.cos.ap-beijing.myqcloud.com/80455-874446925-MxeXEK30S9C1UZnXeiwr.png" 
+          <img src="https://codewithgpu-image-1310972338.cos.ap-beijing.myqcloud.com/80455-874446925-MxeXEK30S9C1UZnXeiwr.png"
                alt="Logo" style="height: 48px; auto;">
           <div>
-            <div style="font-size: 22px; font-weight: bold;">{main_name}</div>
-            <div style="font-size: 14px; color: gray;">{main_description}</div>
+            <div style="font-size: 22px; font-weight: bold;">GFlowUI - 基于SeedVR2的视频超分辨率放大工具</div>
+            <div style="font-size: 14px; color: gray;">支持图片放大和视频放大</div>
+            <div style="font-size: 14px; color: gray;">二次开发By科哥 微信：312088415</div>
           </div>
         </div>
         """)
-        with gr.Row():
-            with gr.Column(scale=3):
-                # gr.Markdown("#### 可选参数")
-                model = gr.Dropdown(choices=model_names, label="模型")
-                with gr.Group():
-                    scale = gr.Dropdown(choices=resolution_list, label="分辨率(宽×高)",)
-                    steps = gr.Slider(value=30, label='迭代步数 Steps', minimum=1, maximum=128, step=1)
-                    cfg = gr.Slider(value=3.5, label='CFG', maximum=32, step=0.1)
-                    length = gr.Slider(value=33, label='生成帧数', maximum=81, step=1)
-                    batch_size = gr.Slider(value=1, label='单批数量', maximum=16, step=1, interactive=False, info="当前模式下批次大小不可修改") # 禁用吧
-                    
+
+        with gr.Tabs():
+            # Tab 1: 视频放大
+            with gr.TabItem("🎬 视频放大"):
+                # 获取SeedVR2配置
+                seedvr2_model_config = seedvr2_config.get('SeedVR2-VideoUpscaler', {})
+                resolution_options = seedvr2_model_config.get('resolution_list', [480, 720, 1080])
+                batch_options = seedvr2_model_config.get('batch_size_options', [1, 2, 3, 4, 5])
+                frame_rate_options = seedvr2_model_config.get('frame_rate_options', [24, 25, 30])
+
+                # 模式选择和GPU信息显示
                 with gr.Row():
-                    seed = gr.Number(value=0, label='随机种子 Seed', precision=0, step=1, min_width=140, scale=6)
-                    seed_fixed = radio = gr.Radio(choices=["📌", "🎲"], show_label=False, value="🎲", min_width=20, scale=2)
-            with gr.Column(scale=10, min_width=320): # , scale=10
-                with gr.Row():
-                    with gr.Column(scale=8):
-                        with gr.Row():
-                            prompt_input = gr.Textbox(label="提示词", placeholder="正向提示词 Positive Prompt", show_label=False, container=False, lines=4, scale=4) 
-                            neg_prompt_input = gr.Textbox(placeholder="反向提示词 Negative Prompt", show_label=False,  container=False, lines=4, scale=4)
-                        examples = gr.Examples(label="提示词示例:", examples=examples_norm, inputs=[prompt_input, neg_prompt_input], example_labels=list(examples_dict.keys()),) 
-    
-                    with gr.Column(scale=1, min_width=160): # , min_width=160
-                        generate_btn = gr.Button("生成视频", variant="primary", elem_classes="custom-btn")
-                        gr.Markdown("##### 批量生成：")
-                        queue_size = gr.Number(value=1, label='列队数量', precision=0, minimum=1, step=1, scale=1, container=False, min_width=126)
-                        
-                    
-    
-                video_output = gr.Video(label="Output Video", height=450, show_download_button=True, interactive=False)
-        _url_input = gr.Textbox(value=app_url, visible=False) # 前面加 _ 的只是方便传递，不需要显示
+                    with gr.Column(scale=2):
+                        mode_selection = gr.Radio(
+                            choices=["🖼️ 图片放大", "🎬 视频放大"],
+                            label="选择处理模式",
+                            value="🖼️ 图片放大",
+                            scale=1
+                        )
+
+                    with gr.Column(scale=1):
+                        gpu_info_display = gr.HTML(f"""
+                        <div style="font-size: 12px; color: #666; background: #f0f0f0; padding: 8px; border-radius: 4px;">
+                            <strong>💻 GPU信息:</strong><br>
+                            {gpu_info['name']}<br>
+                            {gpu_info['memory_gb']:.1f}GB 显存
+                        </div>
+                        """)
+
+                # 视频放大内容
+                video_mode_row = gr.Column(visible=False)
+                with video_mode_row:
+                    with gr.Row():
+                        with gr.Column(scale=3):
+                            gr.Markdown("### 📹 视频上传")
+                            video_input = gr.File(label="上传视频文件", file_types=[".mp4", ".avi", ".mov", ".mkv"])
+
+                            # 添加视频预览
+                            video_preview = gr.Video(label="视频预览", height=200, show_download_button=False, interactive=False)
+                            gr.Markdown("*上传后自动预览，支持MP4、AVI、MOV、MKV格式*")
+
+                            gr.Markdown("### ⚙️ 处理参数")
+                            with gr.Group():
+                                new_resolution = gr.Dropdown(choices=resolution_options, label="目标分辨率", value=720)
+                                batch_size_vr2 = gr.Dropdown(choices=batch_options, label="批处理大小", value=5)
+                                frame_rate = gr.Dropdown(choices=frame_rate_options, label="输出帧率", value=25)
+
+                            # 智能推荐信息显示
+                            video_recommendation_display = gr.HTML(f"""
+                            <div style="font-size: 11px; color: #888; background: #f8f8f8; padding: 6px; border-radius: 4px; margin-top: 8px;">
+                                <strong>🤖 AI推荐配置:</strong><br>
+                                选择分辨率后将自动推荐最佳参数
+                            </div>
+                            """)
+
+                            with gr.Row():
+                                seed_vr2 = gr.Number(value=random.randint(1, 4294967295), label='随机种子', precision=0, step=1, minimum=0, maximum=4294967295)
+
+                        with gr.Column(scale=10, min_width=320):
+                            with gr.Row():
+                                with gr.Column(scale=8):
+                                    gr.Markdown("### 📋 使用说明")
+                                    usage_tips = seedvr2_ex_config.get('usage_tips', [])
+                                    tips_text = "\n".join([f"• {tip}" for tip in usage_tips])
+                                    gr.Markdown(tips_text)
+
+                                with gr.Column(scale=1, min_width=160):
+                                    upscale_btn = gr.Button("开始处理", variant="primary", elem_classes="custom-btn")
+
+                            video_output = gr.Video(label="处理结果", height=450, show_download_button=True, interactive=False)
+
+                # 图片放大内容
+                image_mode_row = gr.Column(visible=True)
+                with image_mode_row:
+                    with gr.Row():
+                        with gr.Column(scale=3):
+                            gr.Markdown("### 🖼️ 图片上传")
+                            image_input = gr.File(label="上传图片文件", file_types=[".jpg", ".jpeg", ".png", ".bmp", ".webp"])
+
+                            # 添加图片预览
+                            image_preview = gr.Image(label="图片预览", height=200, interactive=False, show_download_button=False)
+                            gr.Markdown("*上传后自动预览，支持JPG、PNG、BMP、WEBP格式*")
+
+                            gr.Markdown("### ⚙️ 处理参数")
+                            with gr.Group():
+                                new_resolution_img = gr.Dropdown(choices=resolution_options, label="目标分辨率", value=720)
+                                batch_size_img = gr.Dropdown(choices=batch_options, label="批处理大小", value=1)
+
+                            # 智能推荐信息显示
+                            image_recommendation_display = gr.HTML(f"""
+                            <div style="font-size: 11px; color: #888; background: #f8f8f8; padding: 6px; border-radius: 4px; margin-top: 8px;">
+                                <strong>🤖 AI推荐配置:</strong><br>
+                                选择分辨率后将自动推荐最佳参数
+                            </div>
+                            """)
+
+                            with gr.Row():
+                                seed_img = gr.Number(value=random.randint(1, 4294967295), label='随机种子', precision=0, step=1, minimum=0, maximum=4294967295)
+
+                        with gr.Column(scale=10, min_width=320):
+                            with gr.Row():
+                                with gr.Column(scale=8):
+                                    gr.Markdown("### 📋 使用说明")
+                                    img_usage_tips = [
+                                        "上传图片选择目标分辨率",
+                                        "选择合适的批处理大小",
+                                        "点击开始处理等待结果"
+                                    ]
+                                    tips_text = "\n".join([f"• {tip}" for tip in img_usage_tips])
+                                    gr.Markdown(tips_text)
+
+                                with gr.Column(scale=1, min_width=160):
+                                    upscale_img_btn = gr.Button("开始处理", variant="primary", elem_classes="custom-btn")
+
+                            image_result = gr.Image(label="处理结果", height=450, show_download_button=True, interactive=False)
+
+        # 隐藏的传递参数
+        _url_input = gr.Textbox(value=app_url, visible=False)
         _app_path_input = gr.Textbox(value=back_app_path, visible=False)
-        
-        generate_btn.click(
-            fn=video_generate,
-            inputs=[_url_input, _app_path_input, model, prompt_input, neg_prompt_input, scale, steps, cfg, length, batch_size, seed, queue_size],
-            outputs=[video_output] # video_output, 暂时不要
-        ).success(fn=seed_update, inputs=[seed, seed_fixed], outputs=[seed])
-        model.select(fn=model_switch, inputs=[model], outputs=[scale])
+
+  
+        # 模式切换事件绑定
+        mode_selection.change(
+            fn=lambda mode: gr.update(visible=mode == "🖼️ 图片放大"),
+            inputs=[mode_selection],
+            outputs=[image_mode_row]
+        )
+        mode_selection.change(
+            fn=lambda mode: gr.update(visible=mode == "🎬 视频放大"),
+            inputs=[mode_selection],
+            outputs=[video_mode_row]
+        )
+
+        # 视频预览事件绑定
+        def update_video_preview(video_file):
+            if video_file:
+                if hasattr(video_file, 'name'):
+                    return video_file.name
+                else:
+                    return video_file
+            return None
+
+        video_input.change(
+            fn=update_video_preview,
+            inputs=[video_input],
+            outputs=[video_preview]
+        )
+
+        # 视频放大事件绑定
+        upscale_btn.click(
+            fn=video_upscale_generate,
+            inputs=[_url_input, _app_path_input, video_input, new_resolution, batch_size_vr2, frame_rate, seed_vr2],
+            outputs=[video_output]
+        )
+
+        # 图片放大事件绑定
+        def image_upscale_generate(_url_input, _app_path_input, image_file, new_resolution, batch_size, seed):
+            from frontend import to_api
+            importlib.reload(to_api)
+
+            if not image_file:
+                gr.Warning("请先上传图片文件")
+                return None
+
+            # 处理图片文件路径 - 使用绝对路径
+            if hasattr(image_file, 'name'):
+                # Gradio文件对象
+                image_filename = os.path.basename(image_file.name)
+                image_path = image_file.name
+            else:
+                # 字符串路径
+                image_filename = os.path.basename(str(image_file))
+                image_path = str(image_file)
+
+            # 确保种子值在有效范围内
+            if seed > 4294967295:
+                seed = seed % 4294967295
+
+            gr.Info("图片处理任务已提交，请耐心等待...", duration=5)
+            print(f"开始处理图片: {image_filename}")
+            print(f"图片路径: {image_path}")
+            print(f"目标分辨率: {new_resolution}")
+            print(f"批处理大小: {batch_size}")
+            print(f"种子: {seed}")
+
+            try:
+                # 使用绝对路径作为工作流中的图片参数
+                workflow = edit_seedvr2_image_workflow(image_path, new_resolution, batch_size, seed)
+
+                # 打印工作流以便调试
+                print("工作流内容:")
+                print(json.dumps(workflow, indent=2, ensure_ascii=False))
+
+                output_file_path_list = to_api.implement(workflow, _url_input, _app_path_input)
+
+                if output_file_path_list:
+                    image_result_path = output_file_path_list[0] if isinstance(output_file_path_list, list) else output_file_path_list
+
+                    # 复制到工作目录
+                    output_dir = os.path.join(os.getcwd(), "outputs")
+                    os.makedirs(output_dir, exist_ok=True)
+
+                    filename = os.path.basename(image_result_path)
+                    target_path = os.path.join(output_dir, filename)
+                    shutil.copy(image_result_path, target_path)
+                    print("处理完成的图片已保存到：", target_path)
+                    print(div_line)
+
+                    return target_path
+                else:
+                    gr.Error("图片处理失败，请检查输入文件")
+                    return None
+
+            except Exception as e:
+                print(f"图片处理出错: {e}")
+                print(f"错误类型: {type(e).__name__}")
+                import traceback
+                traceback.print_exc()
+                gr.Error(f"处理失败: {e}")
+                return None
+
+        # 智能推荐事件处理函数
+        def update_video_recommendation(resolution):
+            if resolution:
+                config = functions.get_recommended_config(int(resolution), gpu_info, mode='video')
+                return f"""
+                <div style="font-size: 11px; color: #333; background: #e8f4fd; padding: 8px; border-radius: 4px; margin-top: 8px;">
+                    <strong>🤖 AI推荐配置:</strong><br>
+                    <strong>批处理大小:</strong> {config['batch_size']} 帧<br>
+                    <strong>帧率:</strong> {config['frame_rate']} FPS<br>
+                    <strong>复杂度:</strong> {config['complexity']:.1f}/8.0<br>
+                    <small>{config['info']}</small>
+                </div>
+                """
+            return f"""
+            <div style="font-size: 11px; color: #888; background: #f8f8f8; padding: 6px; border-radius: 4px; margin-top: 8px;">
+                <strong>🤖 AI推荐配置:</strong><br>
+                选择分辨率后将自动推荐最佳参数
+            </div>
+            """
+
+        def update_image_recommendation(resolution):
+            if resolution:
+                config = functions.get_recommended_config(int(resolution), gpu_info, mode='image')
+                return f"""
+                <div style="font-size: 11px; color: #333; background: #fff2e8; padding: 8px; border-radius: 4px; margin-top: 8px;">
+                    <strong>🤖 AI推荐配置:</strong><br>
+                    <strong>批处理大小:</strong> {config['batch_size']} 张<br>
+                    <strong>复杂度:</strong> {config['complexity']:.1f}/8.0<br>
+                    <small>{config['info']}</small>
+                </div>
+                """
+            return f"""
+            <div style="font-size: 11px; color: #888; background: #f8f8f8; padding: 6px; border-radius: 4px; margin-top: 8px;">
+                <strong>🤖 AI推荐配置:</strong><br>
+                选择分辨率后将自动推荐最佳参数
+            </div>
+            """
+
+        # 分辨率变化时更新推荐信息
+        new_resolution.change(
+            fn=update_video_recommendation,
+            inputs=[new_resolution],
+            outputs=[video_recommendation_display]
+        )
+
+        new_resolution_img.change(
+            fn=update_image_recommendation,
+            inputs=[new_resolution_img],
+            outputs=[image_recommendation_display]
+        )
+
+        # 图片预览事件绑定
+        def update_image_preview(image_file):
+            if image_file:
+                if hasattr(image_file, 'name'):
+                    return image_file.name
+                else:
+                    return image_file
+            return None
+
+        image_input.change(
+            fn=update_image_preview,
+            inputs=[image_input],
+            outputs=[image_preview]
+        )
+
+        upscale_img_btn.click(
+            fn=image_upscale_generate,
+            inputs=[_url_input, _app_path_input, image_input, new_resolution_img, batch_size_img, seed_img],
+            outputs=[image_result]
+        )
 
     return demo
 

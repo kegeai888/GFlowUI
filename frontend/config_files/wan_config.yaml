@@ -1,28 +1,12 @@
-Wan2.1-T2V-1.3B-480P:
-    model_type: T2V
+Stable-Diffusion-1.5:
+    model_type: T2I
     model_dl:
-        repo_id: Comfy-Org/Wan_2.1_ComfyUI_repackaged
-        basic_dir: models
+        repo_id: runwayml/stable-diffusion-v1-5
+        basic_dir: models/checkpoints
         files:
-            diffusion_models/wan2.1_t2v_1.3B_fp16.safetensors: split_files/diffusion_models/wan2.1_t2v_1.3B_fp16.safetensors
-            text_encoders/umt5_xxl_fp16.safetensors: split_files/text_encoders/umt5_xxl_fp16.safetensors
-            clip_vision/clip_vision_h.safetensors: split_files/clip_vision/clip_vision_h.safetensors
-            vae/wan_2.1_vae.safetensors: split_files/vae/wan_2.1_vae.safetensors
-            
-    resolution_list: [832*480, 480*832, 624*624, 704*544, 544*704]
+            v1-5-pruned-emaonly-fp16.safetensors: v1-5-pruned-emaonly-fp16.safetensors
 
-Wan2.1-T2V-14B-720P:
-    model_type: T2V
-    model_dl:
-        repo_id: Comfy-Org/Wan_2.1_ComfyUI_repackaged
-        basic_dir: models
-        files:
-            diffusion_models/wan2.1_t2v_14B_fp16.safetensors: split_files/diffusion_models/wan2.1_t2v_14B_fp16.safetensors
-            text_encoders/umt5_xxl_fp16.safetensors: split_files/text_encoders/umt5_xxl_fp16.safetensors
-            clip_vision/clip_vision_h.safetensors: split_files/clip_vision/clip_vision_h.safetensors
-            vae/wan_2.1_vae.safetensors: split_files/vae/wan_2.1_vae.safetensors
-            
-    resolution_list: [1088*832, 832*1088, 1280*720, 720*1280, 960*960, 480*832, 832*480, 624*624, 704*544, 544*704]
+    resolution_list: [512*512, 768*768, 1024*1024, 512*768, 768*512, 640*640]
                                 
 
 

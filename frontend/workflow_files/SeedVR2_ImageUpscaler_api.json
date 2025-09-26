@@ -1,0 +1,40 @@
+{
+  "1": {
+    "inputs": {
+      "model": "seedvr2_ema_7b-Q3_K_M.gguf",
+      "seed": 1705150312,
+      "new_resolution": 720,
+      "batch_size": 5,
+      "images": [
+        "2",
+        0
+      ]
+    },
+    "class_type": "SeedVR2GGUF",
+    "_meta": {
+      "title": "SeedVR2 Video Upscaler (GGUF)"
+    }
+  },
+  "2": {
+    "inputs": {
+      "image": "DeWatermark.ai_1755604686592.jpeg"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "加载图像"
+    }
+  },
+  "3": {
+    "inputs": {
+      "filename_prefix": "ComfyUI",
+      "images": [
+        "1",
+        0
+      ]
+    },
+    "class_type": "SaveImage",
+    "_meta": {
+      "title": "保存图像"
+    }
+  }
+}

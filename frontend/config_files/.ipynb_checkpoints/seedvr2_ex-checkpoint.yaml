@@ -1,0 +1,55 @@
+main_name: SeedVR2 Video Upscaler
+main_description: 基于SeedVR2的视频超分辨率放大工具
+
+# 工作流模式配置
+workflow_modes:
+    image_generation:
+        name: "图像生成"
+        workflow_file: "test-api.json"
+        description: "基于Stable Diffusion的文本到图像生成"
+    video_upscaler:
+        name: "视频放大"
+        workflow_file: "SeedVR2_VideoUpscaler_api.json"
+        description: "使用SeedVR2进行视频超分辨率放大"
+
+# 视频上传示例
+video_examples:
+    低分辨率视频:
+        description: "上传一个低分辨率的MP4视频文件"
+        formats: ["mp4", "avi", "mov", "mkv"]
+        max_size: "100MB"
+        recommended: "建议时长不超过30秒"
+
+    动画视频:
+        description: "动画或卡通风格的视频效果更佳"
+        formats: ["mp4", "gif"]
+        max_size: "50MB"
+        recommended: "建议分辨率480p以下"
+
+# 参数说明
+parameter_tips:
+    new_resolution:
+        description: "目标输出分辨率"
+        options: [480, 720, 1080, 1440, 2160]
+        default: 720
+        tip: "建议选择比原视频高2-4倍的分辨率"
+
+    batch_size:
+        description: "批处理帧数"
+        options: [1, 2, 3, 4, 5, 8, 10]
+        default: 5
+        tip: "批次越大处理越快，但占用显存更多"
+
+    frame_rate:
+        description: "输出视频帧率"
+        options: [24, 25, 30, 50, 60]
+        default: 25
+        tip: "通常保持与原视频相同的帧率"
+
+# 使用提示
+usage_tips:
+    - "上传视频文件大小建议在100MB以内"
+    - "处理时间与视频长度和目标分辨率成正比"
+    - "首次使用会下载模型文件，请耐心等待"
+    - "支持的视频格式：MP4, AVI, MOV, MKV"
+    - "建议原始视频分辨率在480p-720p之间效果最佳"
