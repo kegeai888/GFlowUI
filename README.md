@@ -11,6 +11,10 @@
 - 💾 **自动保存**: 处理结果自动保存到outputs目录
 - 🚀 **高性能**: 支持CUDA加速，GPU推理优化
 - 📊 **实时进度**: WebSocket实时显示处理进度
+## 运行截图界面
+![image.png](https://codewithgpu-image-1310972338.cos.ap-beijing.myqcloud.com/212292-772624414-6Q7OJIE8PLg8HkgAGFDg.png)
+
+![image.png](https://codewithgpu-image-1310972338.cos.ap-beijing.myqcloud.com/212292-71800356-4bwLdLL89dEa4KLuT97a.png)
 
 ## 📋 系统要求
 
